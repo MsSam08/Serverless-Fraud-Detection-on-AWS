@@ -1,0 +1,90 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless fraud scoring demo (free tier friendly)
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Email address that receives fraud spike alerts
+  FlagThreshold:
+    Type: Number
+    Default: 5
+    Description: Flagged transactions in 5 minutes that trigger the alarm
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    Timeout: 10
+    MemorySize: 512
+    Tags:
+      project: fraud-demo
+
+Resources:
+  ScoringLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: fraud-demo-deps
+      ContentUri: build/layer
+      CompatibleRuntimes: [python3.12]
+      CompatibleArchitectures: [x86_64]
+      RetentionPolicy: Delete
+
+  ScoringLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/fraud-demo-scoring
+      RetentionInDays: 7
+
+  ScoringFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: fraud-demo-scoring
+      CodeUri: src/
+      Handler: handler.lambda_handler
+      Layers: [!Ref ScoringLayer]
+      LoggingConfig:
+        LogGroup: !Ref ScoringLogGroup
+      Environment:
+        Variables:
+          API_KEY_PARAM: /fraud-demo/api-key
+      Policies:
+        - SSMParameterReadPolicy:
+            ParameterName: fraud-demo/api-key
+      FunctionUrlConfig:
+        AuthType: NONE
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: fraud-demo-alerts
+      Tags:
+        - Key: project
+          Value: fraud-demo
+
+  AlertSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  FlaggedSpikeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: fraud-demo-flagged-spike
+      AlarmDescription: Too many transactions flagged as fraud in 5 minutes
+      Namespace: FraudDemo
+      MetricName: FlaggedCount
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref FlagThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+Outputs:
+  FunctionUrl:
+    Description: Scoring endpoint
+    Value: !GetAtt ScoringFunctionUrl.FunctionUrl

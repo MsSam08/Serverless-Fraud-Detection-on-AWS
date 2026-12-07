@@ -1,0 +1,7 @@
+data/
+build/
+.venv/
+__pycache__/
+.aws-sam/
+samconfig.toml
+*.pyc
