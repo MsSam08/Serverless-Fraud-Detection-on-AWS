@@ -1,5 +1,7 @@
 # Serverless Fraud Detection on AWS (Zero-Cost Build)
 
+![Architecture](fraud-detection-architecture.png)
+
 A real-time credit card fraud scoring API built on AWS services that stay inside the always-free limits. It extends the ideas from the AWS SageMaker fraud detection workshop (train an XGBoost model, serve it, monitor it, alert on it) but replaces every paid piece with a free one, so you can learn the whole flow without spending money.
 
 ## Table of contents
